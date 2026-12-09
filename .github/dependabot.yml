@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: { interval: weekly, day: tuesday }
+    groups:
+      go-dependencies:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly, day: tuesday }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: tuesday }
