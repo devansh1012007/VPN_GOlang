@@ -9,6 +9,12 @@ A Linux-oriented VPN management platform built around **WireGuard**, with a Go d
 
 > **Cryptography boundary:** this project does not implement tunnel cryptography. WireGuard provides the tunnel cryptography; the project uses the WireGuard tooling and control interfaces to manage configuration and peers.
 
+## Runtime screenshot
+
+The following capture is generated from the real `vpnctl help` command in CI.
+
+![vpnctl CLI help output](docs/screenshots/vpnctl-cli.png)
+
 ## What it provides
 
 | Component | Responsibility |
