@@ -101,3 +101,11 @@ Treat the project as an engineering implementation under validation, not as a se
 ## License
 
 This repository currently has no root-level `LICENSE` file. Until an explicit license is added, do not assume that code reuse, redistribution, or contributions are granted under an open-source license.
+
+## Repository metadata, releases, and deployment
+
+- [GitHub About description and topic tags](.github/REPOSITORY_METADATA.md)
+- [Release process](RELEASE.md) · [Changelog](CHANGELOG.md)
+- [Deployment guide](DEPLOYMENT.md)
+- [CI workflow](.github/workflows/)
+- [Dependency update automation](.github/dependabot.yml)
