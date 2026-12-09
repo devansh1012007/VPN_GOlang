@@ -13,7 +13,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
     -o /out/vpnctl ./cmd/vpnctl
 
-FROM alpine:3.20
+FROM alpine:3.25
 RUN apk add --no-cache iptables iproute2 ca-certificates && \
     addgroup -S vpnd && adduser -S -G vpnd vpnd && \
     mkdir -p /var/lib/vpnd /etc/vpnd && chown vpnd:vpnd /var/lib/vpnd
