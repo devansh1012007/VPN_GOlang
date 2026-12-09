@@ -1,0 +1,73 @@
+name: Capture README screenshots
+
+on:
+  push:
+    paths:
+      - ".github/workflows/readme-screenshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-screenshots
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: "1.23.4"
+          cache: true
+      - name: Run the real CLI help command
+        run: |
+          mkdir -p /tmp/vpn-shot
+          go run ./cmd/vpnctl help | tee /tmp/vpn-shot/vpnctl-help.txt
+      - name: Install screenshot browser
+        run: |
+          python3 -m venv /tmp/screenshot-venv
+          /tmp/screenshot-venv/bin/pip install --upgrade pip playwright
+          /tmp/screenshot-venv/bin/python -m playwright install --with-deps chromium
+      - name: Capture terminal screenshot
+        run: |
+          /tmp/screenshot-venv/bin/python scripts/render_terminal_screenshot.py \
+            "WireGuard VPN Control Plane — vpnctl CLI" \
+            /tmp/vpn-shot/vpnctl-help.txt \
+            docs/screenshots/vpnctl-cli.png
+      - name: Add screenshot to README
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          readme = Path("README.md")
+          content = readme.read_text(encoding="utf-8")
+          section = """## Runtime screenshot
+
+          The following capture is generated from the real `vpnctl help` command in CI.
+
+          ![vpnctl CLI help output](docs/screenshots/vpnctl-cli.png)
+
+          """
+          if "![vpnctl CLI help output]" not in content:
+              marker = "## What it provides"
+              if marker not in content:
+                  raise SystemExit("README insertion point not found")
+              content = content.replace(marker, section + marker, 1)
+              readme.write_text(content, encoding="utf-8")
+          PY
+      - name: Commit screenshot and README
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/vpnctl-cli.png README.md
+          if git diff --cached --quiet; then
+            echo "Screenshot and README are already current."
+            exit 0
+          fi
+          git commit -m "docs: add generated VPN CLI screenshot"
+          git push
