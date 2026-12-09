@@ -1,5 +1,7 @@
 # WireGuard VPN Control Plane in Go
 
+[![CI](https://github.com/devansh1012007/VPN_GOlang/actions/workflows/ci.yml/badge.svg)](https://github.com/devansh1012007/VPN_GOlang/actions/workflows/ci.yml)
+
 A Linux-oriented VPN management platform built around **WireGuard**, with a Go daemon, operator CLI, and loopback-only administrative API. It focuses on the control plane around a WireGuard interface: peer lifecycle, address allocation, firewall state, durable configuration, and safe operational workflows.
 
 > **Cryptography boundary:** this project does not implement tunnel cryptography. WireGuard provides the tunnel cryptography; the project uses the WireGuard tooling and control interfaces to manage configuration and peers.
