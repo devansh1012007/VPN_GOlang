@@ -3,7 +3,7 @@
 # Run:   docker run --cap-add=NET_ADMIN --cap-add=NET_RAW \
 #          -v $PWD/testdata/server.json:/etc/vpnd/server.json:ro \
 #          -v vpnd-data:/var/lib/vpnd -p 51820:51820/udp vpnd
-FROM golang:1.23-alpine AS build
+FROM golang:1.25-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
