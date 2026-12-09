@@ -1,98 +1,96 @@
-# VPN_GOlang — a WireGuard VPN platform in Go
+# WireGuard VPN Control Plane in Go
 
-A complete, maintainable, secure VPN platform built in Go on top of
-[WireGuard](https://www.wireguard.com/): a server daemon (`vpnd`) that manages
-the interface, peers, firewall and routing, plus an operator CLI (`vpnctl`)
-and a token-authenticated REST admin API.
+A Linux-oriented VPN management platform built around **WireGuard**, with a Go daemon, operator CLI, and loopback-only administrative API. It focuses on the control plane around a WireGuard interface: peer lifecycle, address allocation, firewall state, durable configuration, and safe operational workflows.
 
-> **Crypto policy:** the platform never implements its own cryptography
-> (constraint in `MASTER_PROMPT.md`). All tunnel crypto is WireGuard's; all
-> key material is generated/parsed by `golang.zx2c4.com/wireguard/wgctrl`.
+> **Cryptography boundary:** this project does not implement tunnel cryptography. WireGuard provides the tunnel cryptography; the project uses the WireGuard tooling and control interfaces to manage configuration and peers.
 
-## Features
+## What it provides
 
-- **Server daemon (`cmd/vpnd`)**
-  - WireGuard interface lifecycle via `wgctrl` (generic netlink) — create,
-    configure, reconcile peers, teardown.
-  - IPAM: automatic per-peer address allocation from the VPN subnet,
-    crash-safe (allocations restored from the peer store on restart).
-  - Firewall orchestration: idempotent iptables rules (NAT masquerade +
-    forward policy), rendered deterministically and removable exactly.
-  - Kernel parameter management (`net.ipv4.ip_forward`).
-  - Durable JSON peer store with atomic writes (temp+rename, 0600).
-  - REST admin API on loopback: status, list/add/get/remove peers —
-    constant-time bearer-token authentication.
-  - `--dry-run`: print the full plan (rules, link, peers) with zero mutation.
-  - Graceful shutdown; SIGHUP reload; structured logging.
-- **Operator CLI (`cmd/vpnctl`)**
-  - `init-server`: generate a server config with fresh WireGuard keys and
-    an admin token.
-  - `init-client`: generate a client keypair and a wg-quick-compatible
-    client config.
-  - `register`: register the peer against the admin API.
-  - `show --redact`: display configs with private keys redacted.
-- **Engineering**
-  - Table-driven unit tests across `internal/` (fakes for wgctrl/iptables —
-    no dev-machine network mutation).
-  - Gated integration tests (`RUN_INTEGRATION=1`) for disposable VMs.
-  - CI workflow (build, vet, test, smoke) + manual integration job.
-  - systemd unit and Dockerfile with capability bounds.
-  - Architecture, STRIDE threat model, 6 ADRs, runbook (see `docs/`).
+| Component | Responsibility |
+|---|---|
+| `vpnd` | Reconciles the WireGuard interface, peers, IP allocation, firewall rules, and kernel forwarding settings. |
+| `vpnctl` | Initializes server/client configuration, creates client configuration files, registers peers, and displays redacted configuration. |
+| Admin API | Exposes status and peer-management operations over a loopback-bound, bearer-token-protected REST API. |
+| Peer store | Persists peer state with atomic file replacement and restrictive file permissions. |
+
+### Operational features
+
+- **Peer lifecycle management:** create, configure, reconcile, and remove peers through `wgctrl`.
+- **Address management:** allocates addresses from the configured VPN subnet and restores allocations from persisted peer state after restart.
+- **Firewall orchestration:** renders deterministic, idempotent iptables rules for forwarding and NAT.
+- **Plan before apply:** `vpnd --dry-run` reports the intended network changes without mutating the host.
+- **Safer administration:** loopback API binding, bearer-token authentication, redacted configuration display, and graceful shutdown.
+- **Deployment artifacts:** systemd unit, Dockerfile, CI workflow, threat model, architecture notes, ADRs, and operator runbook.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CLI["vpnctl"] -->|admin requests| API["Loopback REST API"]
+    API --> DAEMON["vpnd orchestrator"]
+    DAEMON --> WG["WireGuard interface"]
+    DAEMON --> IPAM["IP address manager"]
+    DAEMON --> FW["iptables / forwarding"]
+    DAEMON --> STORE["Atomic peer store"]
+    DAEMON --> SYS["Kernel settings"]
+```
+
+The API and daemon are part of the host control plane; the data-plane tunnel is handled by WireGuard in the Linux kernel.
 
 ## Quick start
 
+The commands below build and test the project, generate configuration, and preview the server-side plan. Applying the plan changes host networking and requires the appropriate Linux capabilities.
+
 ```bash
-make build test          # build + unit tests
-./build/vpnctl init-server --output server.json --token-path token --store peers.json
-./build/vpnd --config server.json --dry-run      # plan only, no changes
-sudo ./build/vpnd --config server.json           # apply (needs CAP_NET_ADMIN)
+make build test
 
-# on a client machine:
-./build/vpnctl init-client --name laptop --output laptop.conf \
-  --server-endpoint <server-ip> --server-public-key <server-pub>
-VPND_TOKEN=$(cat token) ./build/vpnctl register --name laptop \
-  --public-key <client-pub>            # registers via the API
+./build/vpnctl init-server \
+  --output server.json \
+  --token-path token \
+  --store peers.json
+
+# Review the planned changes first. This does not mutate the host.
+./build/vpnd --config server.json --dry-run
+
+# Apply on a Linux host with the required network privileges.
+sudo ./build/vpnd --config server.json
 ```
 
-Full operations guide: `docs/runbook.md`.
+On a client machine:
 
-## Repository layout
+```bash
+./build/vpnctl init-client \
+  --name laptop \
+  --output laptop.conf \
+  --server-endpoint <server-ip> \
+  --server-public-key <server-public-key>
 
-```
-AGENTS.md            agent collaboration rules (review protocol, hard rules)
-MASTER_PROMPT.md     requirements, constraints, workflow
-EXECUTION_PLAN.md    phase status + evidence + honest debt ledger
-SKILLS_INDEX.md      required reading per phase
-cmd/vpnd             server daemon
-cmd/vpnctl           operator CLI
-internal/config       config load/validate/save (redaction-safe)
-internal/wireguard    wgctrl control plane, peer model, key handling
-internal/network      IPAM, firewall renderer, sysctl, link manager
-internal/store        JSON peer store (atomic writes)
-internal/auth         token authn (constant-time)
-internal/api          REST API (/api/v1)
-internal/server       orchestrator (implements the API backend)
-internal/logging      structured logging
-internal/integration  gated live tests (RUN_INTEGRATION=1)
-docs/                 architecture, threat model, ADRs, runbook, reviews
-deploy/               systemd unit, Dockerfile
-scripts/              dev-env setup, gated integration check
+VPND_TOKEN="$(cat token)" ./build/vpnctl register \
+  --name laptop \
+  --public-key <client-public-key>
 ```
 
-## Status & honesty
+See [`docs/runbook.md`](docs/runbook.md) for operational setup, configuration, and recovery guidance.
 
-`go build ./...`, `go vet ./...` and `go test ./...` pass (see
-`EXECUTION_PLAN.md` for the exact environment). Live WireGuard/iptables
-integration is implemented but **not** verified in the development sandbox
-(no kernel module / no root netlink there); run it on a disposable VM:
+## Validation and current limits
+
+The repository's execution record reports successful `go build ./...`, `go vet ./...`, and `go test ./...` runs. The exact environment and remaining work are tracked in [`EXECUTION_PLAN.md`](EXECUTION_PLAN.md).
+
+Live kernel integration is deliberately separate from unit testing. The WireGuard/iptables integration suite is gated and **has not been verified in the development sandbox**; it requires a disposable Linux VM with the relevant kernel module and network privileges:
 
 ```bash
 RUN_INTEGRATION=1 scripts/integration-check.sh
 ```
 
-Nothing is claimed "production ready" until security and operational
-evidence exists — see the debt ledger in `EXECUTION_PLAN.md`.
+Treat the project as an engineering implementation under validation, not as a security-audited VPN distribution. Review the [STRIDE threat model](docs/) and execution debt ledger before using it on a network that matters.
+
+## Engineering documentation
+
+- [Execution plan and validation ledger](EXECUTION_PLAN.md)
+- [Architecture, threat model, ADRs, and runbook](docs/)
+- [Agent and review conventions](AGENTS.md)
+- [Build targets](Makefile)
 
 ## License
 
-Provided as-is for educational and operational use; see repository headers.
+This repository currently has no root-level `LICENSE` file. Until an explicit license is added, do not assume that code reuse, redistribution, or contributions are granted under an open-source license.
